@@ -1,6 +1,6 @@
-// IMPORTS - Importación de dependencias principales
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 // Helmet puede ser ESM en versiones recientes; lo cargamos dinámicamente
 let helmetMiddleware = null;
 async function setupHelmet(app) {
@@ -81,8 +81,11 @@ app.get('/health', (req, res) => {
   });
 });
 
-// RUTA RAÍZ - Información general de la API y endpoints disponibles
-app.get('/', (req, res) => {
+// SERVIR ARCHIVOS ESTÁTICOS - Frontend (debe ir después de las rutas de API)
+app.use(express.static(path.join(__dirname, 'frontend/dist')));
+
+// RUTAS API RAÍZ - Mover la información de la API a /api en lugar de raíz
+app.get('/api', (req, res) => {
   res.json({
     message: 'API Sistema de Gestión de Muebles a Medida',
     version: '1.0.0',
@@ -109,23 +112,23 @@ app.use('/api/notificaciones', notificacionesRoutes); // Rutas de notificaciones
 app.use('/api/analisis-espacio', analisisEspacioRoutes); // Rutas de análisis de espacio con IA
 app.use('/api/modelos', modelosRoutes); // Rutas de generación de modelos 3D
 
-// MIDDLEWARE PARA RUTAS NO ENCONTRADAS - Manejo de 404
-app.use('*', (req, res) => {
+// MIDDLEWARE PARA RUTAS NO ENCONTRADAS Y SPA - Manejo de 404 para API y soporte SPA
+// Si la ruta comienza con /api, devolver 404 JSON
+app.use('/api/*', (req, res) => {
   res.status(404).json({
     error: 'Ruta no encontrada',
     message: `La ruta ${req.originalUrl} no existe en esta API`,
     availableRoutes: [
-      'GET /',
+      'GET /api',
       'GET /health',
-      'POST /api/login',
-      'POST /api/usuarios/registrar',
-      'GET /api/usuarios/perfil',
-      'POST /api/pedidos',
-      'GET /api/pedidos/:id',
-      'GET /api/catalogo',
-      'POST /api/recomendaciones/ia'
+      'POST /api/login'
     ]
   });
+});
+
+// Para cualquier otra ruta que no sea API, enviar el index.html (SPA)
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'frontend/dist/index.html'));
 });
 
 // MIDDLEWARE DE MANEJO DE ERRORES - Debe ir al final para capturar todos los errores
@@ -138,14 +141,14 @@ const startServer = async () => {
     await testConnection();
     // Configurar Helmet después de confirmar entorno
     await setupHelmet(app);
-    
+
     // Iniciar servidor HTTP
     app.listen(PORT, () => {
       console.log(`🚀 Servidor ejecutándose en puerto ${PORT}`);
       console.log(`🌍 Entorno: ${process.env.NODE_ENV || 'development'}`);
       console.log(`📡 API disponible en: http://localhost:${PORT}`);
       console.log(`🏥 Health check: http://localhost:${PORT}/health`);
-      
+
       if (process.env.NODE_ENV === 'development') {
         console.log(`📚 Documentación: http://localhost:${PORT}/`);
       }
